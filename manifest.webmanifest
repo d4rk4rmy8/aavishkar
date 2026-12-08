@@ -1,0 +1,19 @@
+{
+  "name": "Tactile Crossword",
+  "short_name": "Crossword",
+  "description": "A tactile, voice-assisted crossword fitted to the grid6 frame.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#060708",
+  "theme_color": "#0b0c0e",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

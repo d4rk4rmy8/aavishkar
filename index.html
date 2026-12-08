@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0c0e">
+  <meta name="color-scheme" content="dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Tactile Crossword">
+  <meta name="description" content="A tactile crossword board for blind and low-vision solvers. Tablet app calibrated to the grid6 3D printed frame.">
+  <title>Tactile Crossword</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <a class="skip-link" href="#grid">Skip to the board</a>
+
+  <main id="app">
+    <div id="stage">
+      <div id="plate" class="plate is-flipped" role="application" aria-label="Tactile crossword board">
+        <div class="plate-surface" aria-hidden="true"></div>
+        <div class="screws" aria-hidden="true">
+          <i class="screw" data-screw="0"></i>
+          <i class="screw" data-screw="1"></i>
+          <i class="screw" data-screw="2"></i>
+          <i class="screw" data-screw="3"></i>
+        </div>
+        <div id="grid" class="grid" role="grid" aria-label="Six by six crossword board"></div>
+        <div id="buttons" class="buttons" role="group" aria-label="Board buttons"></div>
+        <div id="plate-etch" class="plate-etch" aria-hidden="true">
+          <span>ELECTRONIC TACTILE CROSSWORD</span>
+          <span class="etch-sub">GRID 6 · 183 × 203</span>
+        </div>
+      </div>
+    </div>
+
+    <button id="operator-toggle" class="operator-toggle" type="button" aria-label="Open setup">SETUP</button>
+    <div id="debug" class="debug" aria-hidden="true"></div>
+    <div id="live" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+  </main>
+
+  <div id="operator" class="operator" hidden aria-label="Setup panel">
+    <div class="op-shell">
+      <header class="op-head">
+        <div>
+          <p class="op-kicker">TACTILE CROSSWORD · GRID 6</p>
+          <h1>Setup &amp; alignment</h1>
+        </div>
+        <div class="op-head-actions">
+          <button id="op-fullscreen" class="btn btn-ghost" type="button">Fullscreen</button>
+          <button id="op-close" class="btn btn-primary" type="button">Done</button>
+        </div>
+      </header>
+
+      <nav class="op-tabs" aria-label="Setup sections">
+        <button class="tab is-active" data-tab="calibration" type="button">Alignment</button>
+        <button class="tab" data-tab="voice" type="button">Voice &amp; audio</button>
+        <button class="tab" data-tab="hardware" type="button">Hardware</button>
+        <button class="tab" data-tab="puzzle" type="button">Puzzle</button>
+        <button class="tab" data-tab="about" type="button">About</button>
+      </nav>
+
+      <div class="op-body">
+        <section class="tab-panel is-active" data-panel="calibration">
+          <div class="op-grid-two">
+            <div>
+              <h2>Match the printed frame</h2>
+              <p class="muted">Use the same 3D printed plate in the flipped orientation shown, with its three button openings below the grid: MIC on the left, CHECK in the centre and DESELECT on the right. Do not modify or resize the STL. Adjust the screen scale until all six-by-six apertures and button openings line up. The plate is 183 × 203 mm; each window is 20.12 mm on a 24 mm pitch. The calibrated physical scale is maintained through resizing, fullscreen and browser zoom. Use the ruler below to calibrate this tablet.</p>
+
+              <div class="field-row">
+                <label for="calib-scale">Screen scale</label>
+                <output id="calib-value" for="calib-scale">—</output>
+              </div>
+              <input id="calib-scale" class="range" type="range" min="1" max="12" step="0.001" value="6">
+              <div class="field-row compact">
+                <button id="calib-fit" class="btn btn-ghost" type="button">Fit to screen</button>
+                <button id="calib-minus" class="btn btn-step" type="button" aria-label="Smaller">−</button>
+                <button id="calib-plus" class="btn btn-step" type="button" aria-label="Larger">+</button>
+                <button id="calib-save" class="btn btn-primary" type="button">Save scale</button>
+              </div>
+
+              <div class="ruler-wrap">
+                <p class="tiny muted">Hold a real ruler against the glass. This bar should measure exactly 100 mm.</p>
+                <div id="ruler" class="ruler"><span>0</span><span>100 mm</span></div>
+              </div>
+
+              <fieldset class="nudge">
+                <legend>Fine position (mm)</legend>
+                <label>X <input id="calib-offx" type="number" step="0.1" value="0"></label>
+                <label>Y <input id="calib-offy" type="number" step="0.1" value="0"></label>
+              </fieldset>
+
+              <div class="field-row compact">
+                <button id="calib-test" class="btn btn-ghost" type="button">Flash all apertures</button>
+              </div>
+            </div>
+
+            <div class="op-preview">
+              <div id="op-preview-plate" class="preview-plate" aria-hidden="true">
+                <div class="preview-grid"></div>
+              </div>
+              <p class="tiny muted">Live preview. Green outlines show the 39 apertures; grey shows the printed surface.</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="tab-panel" data-panel="voice">
+          <div class="op-grid-two">
+            <div>
+              <h2>Spoken output</h2>
+              <label class="field" for="set-voice">Voice
+                <select id="set-voice"></select>
+              </label>
+              <label class="field" for="set-rate">Speaking rate <output id="rate-value">0.95</output>
+                <input id="set-rate" class="range" type="range" min="0.6" max="1.4" step="0.05" value="0.95">
+              </label>
+              <div class="switches">
+                <label class="switch"><input id="set-sound" type="checkbox" checked> Interface sounds</label>
+                <label class="switch"><input id="set-haptics" type="checkbox" checked> Haptics</label>
+              </div>
+              <button id="test-speak" class="btn btn-ghost" type="button">Test voice</button>
+
+              <h2 class="spaced">Spoken input</h2>
+              <p class="muted" id="asr-status">Checking microphone support…</p>
+              <label class="field" for="set-asr-language">Recognition language
+                <select id="set-asr-language">
+                  <option value="en-IN">English (India)</option>
+                  <option value="en-US">English (United States)</option>
+                  <option value="en-GB">English (United Kingdom)</option>
+                </select>
+              </label>
+              <div class="field-row compact">
+                <button id="mic-test" class="btn btn-ghost" type="button">Test microphone</button>
+                <button id="mic-stop" class="btn btn-ghost" type="button">Stop</button>
+                <button id="mic-prepare" class="btn btn-ghost" type="button" hidden>Download speech model</button>
+              </div>
+              <div id="mic-check" class="mic-check" hidden>
+                <div id="mic-level" class="mic-meter" role="meter" aria-label="Microphone input level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                  <span id="mic-level-fill" class="mic-meter-fill"></span>
+                </div>
+                <p class="tiny muted" id="mic-level-text">No microphone open.</p>
+              </div>
+              <p class="tiny muted" id="mic-result">Choose the recognition language that matches your accent. Click Test microphone once to check the input level, then again to test recognition. For a clue, select a cell, hold MIC, say the complete answer, then release.</p>
+            </div>
+
+            <div>
+              <h2>Using voice</h2>
+              <ul class="plain-list">
+                <li>Tap a cell to highlight it and hear its clue.</li>
+                <li>Select a cell in the clue, hold MIC, say the complete answer, then release MIC. Entered letters stay visible; correct cells glow green and incorrect cells glow red.</li>
+                <li>You can also enter one letter for the highlighted cell if you prefer.</li>
+                <li>Hold MIC and say a coordinate, such as “C three”, to select a cell by voice.</li>
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        <section class="tab-panel" data-panel="hardware">
+          <h2>Printed part</h2>
+          <p class="muted">All values are millimetres, measured from <code>grid6_frame.stl</code>. The supplied frame is six by six; the written invention describes a ten-by-ten electronic board. This tablet prototype follows the supplied frame dimensions.</p>
+          <a class="btn btn-ghost" href="hardware/grid6_frame.stl" download>Download the frame STL</a>
+          <div class="op-grid-two">
+            <div id="hardware-diagram" class="diagram"></div>
+            <div>
+              <table class="spec-table">
+                <tbody>
+                  <tr><th>Plate bounds</th><td>183.00 × 203.00 × 5.478396 mm (from STL)</td></tr>
+                  <tr><th>Grid</th><td>6 × 6 windows, 20.12 mm square</td></tr>
+                  <tr><th>Pitch</th><td>24.00 mm</td></tr>
+                  <tr><th>First window centre</th><td>31.44, 51.44 mm</td></tr>
+                  <tr><th>Microphone / clue</th><td>Ø25.12 mm at 47.44, 25.94 mm in the original STL</td></tr>
+                  <tr><th>Check button</th><td>25.12 mm square at 91.44, 25.94 mm</td></tr>
+                  <tr><th>Deselect button</th><td>36.12 × 25.12 mm at 135.44, 25.94 mm</td></tr>
+                  <tr><th>Screws</th><td>4 × Ø3.12 mm, 11.44 mm from each corner</td></tr>
+                  <tr><th>Grid field</th><td>x 21.38–161.50, y 41.38–181.50 mm</td></tr>
+                  <tr><th>Button field</th><td>y 9.88–38.00 mm</td></tr>
+                </tbody>
+              </table>
+              <p class="tiny muted">Screws and the outer rim are decorative in the app; they disappear under the print.</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="tab-panel" data-panel="puzzle">
+          <div class="op-grid-two">
+            <div>
+              <h2>Current puzzle</h2>
+              <pre id="pz-info" class="code-block">—</pre>
+              <div class="field-row compact">
+                <button id="pz-new" class="btn btn-primary" type="button">New puzzle</button>
+              </div>
+              <label class="field" for="pz-seed">Seed (blank = random)
+                <input id="pz-seed" type="text" inputmode="numeric" placeholder="e.g. 20261208" autocomplete="off">
+              </label>
+              <button id="pz-seed-go" class="btn btn-ghost" type="button">Generate from seed</button>
+            </div>
+            <div>
+              <h2>Self-test</h2>
+              <p class="muted">Generates 30 puzzles with fresh seeds and checks crossings, duplicates, coverage and clue data.</p>
+              <button id="pz-selftest" class="btn btn-ghost" type="button">Run generation self-test</button>
+              <pre id="pz-selftest-result" class="code-block">—</pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="tab-panel" data-panel="about">
+          <h2>Tactile Crossword 1.0</h2>
+          <p class="muted">A tablet prototype of the electronic tactile crossword board described in the complete specification, fitted to the supplied <code>grid6_frame</code> print. The solver selects a cell by touch or voice, hears its clue, and can enter the complete answer by holding MIC; entered letters are visible and correct or incorrect cells are highlighted green or red. Physical resistive tile sensing requires the separate board electronics.</p>
+          <table class="spec-table">
+            <tbody>
+              <tr><th>Grid</th><td>6 × 6 (36 windows)</td></tr>
+              <tr><th>Vocabulary</th><td>197 child-friendly words, 3–5 letters, two clues each</td></tr>
+              <tr><th>Generator</th><td>MRV backtracking with forward checking, ported from crossword_fill.c</td></tr>
+              <tr><th>Voice</th><td>Web Speech API; browser speech recognition is required for letter entry</td></tr>
+              <tr><th>Offline</th><td>Service worker caches the app shell and puzzle data</td></tr>
+              <tr><th>Buttons</th><td>Mic / clue (round), Check (square), Deselect (wide); red</td></tr>
+            </tbody>
+          </table>
+          <p class="tiny muted">Hold MIC while speaking the complete answer, then release to submit. Tap MIC to repeat the active clue. Setup is also available at <code>?setup=1</code>.</p>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
