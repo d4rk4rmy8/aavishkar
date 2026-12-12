@@ -19,6 +19,8 @@ const LATE_RESULT_MS = 2400;   // extra listening after release when there is no
 const FINISH_DELAY_MS = 80;    // let the last result event settle before callback
 const AVAILABLE_TIMEOUT_MS = 6000;
 
+const SPEECH_LANG_TAGS = { en: 'en-US', hi: 'hi-IN', mr: 'mr-IN' };
+
 function settle(promise, ms, fallback) {
   return Promise.race([
     Promise.resolve(promise).catch(() => fallback),
@@ -64,8 +66,15 @@ export class Narrator {
     if (this.onchange) this.onchange(this.voices);
   }
 
-  pickVoice() {
+  /* Spoken-output language: 'en' (default), 'hi' or 'mr'. */
+  get lang() {
+    const lang = this.settings.speechLang;
+    return lang === 'hi' || lang === 'mr' ? lang : 'en';
+  }
+
+  pickVoice(lang = this.lang) {
     if (!this.voices.length) return null;
+    if (lang !== 'en') return this.pickIndianVoice(lang);
     const wanted = this.settings.ttsVoice;
     if (wanted) {
       const found = this.voices.find((v) => v.voiceURI === wanted || v.name === wanted);
@@ -78,25 +87,41 @@ export class Narrator {
     return preferred || pool[0] || null;
   }
 
+  /* Hindi or Marathi voice. Marathi voices are rare, so Marathi falls back to
+     a Hindi voice, which reads the same Devanagari script. */
+  pickIndianVoice(lang) {
+    const byPrefix = (prefix) => this.voices.filter((v) => new RegExp(`^${prefix}([-_]|$)`, 'i').test(v.lang));
+    let pool = byPrefix(lang);
+    if (!pool.length && lang === 'mr') pool = byPrefix('hi');
+    if (!pool.length) return null;
+    const wanted = this.settings.ttsVoice;
+    if (wanted) {
+      const found = pool.find((v) => v.voiceURI === wanted || v.name === wanted);
+      if (found) return found;
+    }
+    const local = pool.filter((v) => v.localService);
+    return (local.length ? local : pool)[0] || null;
+  }
+
   speak(text, options = {}) {
     if (!this.synth || !text) return;
     const clean = String(text).replace(/\s+/g, ' ').trim();
     if (!clean) return;
     this.lastText = clean;
     if (options.interrupt) this.stop();
-    this.queue.push(clean);
+    this.queue.push({ text: clean, lang: this.lang });
     if (!this.speaking) this.drain();
   }
 
   drain() {
     if (!this.synth) return;
     if (this.speaking) return;
-    const text = this.queue.shift();
-    if (!text) return;
-    const utter = new SpeechSynthesisUtterance(text);
-    const voice = this.pickVoice();
+    const item = this.queue.shift();
+    if (!item) return;
+    const utter = new SpeechSynthesisUtterance(item.text);
+    const voice = this.pickVoice(item.lang);
     if (voice) utter.voice = voice;
-    utter.lang = voice ? voice.lang : 'en-US';
+    utter.lang = voice ? voice.lang : SPEECH_LANG_TAGS[item.lang] || 'en-US';
     utter.rate = this.settings.ttsRate ?? 0.95;
     utter.pitch = this.settings.ttsPitch ?? 1;
     utter.volume = 1;

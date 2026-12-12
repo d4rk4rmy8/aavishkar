@@ -18,6 +18,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   ttsPitch: 1,
   ttsVolume: 1,
   ttsVoice: '',
+  speechLang: 'en',       // spoken output only: 'en', 'hi' or 'mr'
   asrLang: 'en-US',
   asrModelReady: false,
   autoNextClue: false,
