@@ -15,8 +15,11 @@
  *   direction    { dir }
  *   nextSlot | prevSlot
  *   readBoard | readRow { row }
+ *   language     { lang }               e.g. "change language to Hindi"
  *   unknown
  */
+
+import { detectLanguageRequest } from './i18n.js';
 
 const LETTER_NAMES = {
   ay: 'a', aye: 'a', bee: 'b', be: 'b', cee: 'c', see: 'c', sea: 'c',
@@ -149,6 +152,10 @@ function command(text) {
 export function parseUtterance(text, context = {}) {
   const { text: normalized, tokens } = preprocess(text);
   if (!normalized) return { intent: 'unknown', text: '', reason: 'empty' };
+
+  /* Spoken-output language switch: "change language to Hindi", "Marathi". */
+  const lang = detectLanguageRequest(normalized);
+  if (lang) return { intent: 'language', lang, text: normalized };
   const digitText = tokens.join(' ');
 
   /* Slot by clue number: "four across", "across 4", "clue 4 across". */

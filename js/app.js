@@ -14,7 +14,6 @@ import {
   activeSlot,
   checkBoard,
   createState,
-  describeCell,
   deselect,
   elapsedMs,
   formatDuration,
@@ -29,7 +28,8 @@ import {
 } from './lib/game.js';
 import { SoundKit } from './lib/audio.js';
 import { Listener, Narrator } from './lib/speech.js';
-import { parseUtterance, VOICE_HINTS } from './lib/voice.js';
+import { parseUtterance } from './lib/voice.js';
+import { LANGUAGES, clueText, micErrorText, normalizeLang, t } from './lib/i18n.js';
 import {
   clearGame,
   loadGame,
@@ -49,6 +49,7 @@ const operator = $('#operator');
 const debug = $('#debug');
 
 const settings = loadSettings();
+settings.speechLang = normalizeLang(settings.speechLang);
 const sound = new SoundKit(settings);
 const narrator = new Narrator(settings);
 const listener = new Listener(settings);
@@ -116,6 +117,10 @@ if (!Number.isFinite(Number(baseScale)) || Number(baseScale) <= 0) {
   persistSettings();
 }
 applyScale();
+
+/* Spoken text in the chosen output language (see lib/i18n.js). */
+const say = (key, ...args) => t(settings.speechLang, key, ...args);
+const dirWord = (dir) => say(dir === A ? 'across' : 'down');
 
 function speak(text, interrupt = false) {
   const message = String(text || '').trim();
@@ -293,13 +298,13 @@ function selectAt(row, col, preferredDir = null) {
   const index = indexOf(row, col);
   const cell = state.puzzle.cells[index];
   if (preferredDir && !cell?.blocked && !slotAt(state, index, preferredDir)) {
-    speak(`There is no ${preferredDir === A ? 'across' : 'down'} clue at this cell.`);
+    speak(say('noClueAtCell', dirWord(preferredDir)));
     return false;
   }
   const result = selectCell(state, row, col, preferredDir);
   if (!result.ok) {
     sound.error();
-    speak(result.reason === 'blocked' ? 'That is a blocked cell.' : 'No clue starts at that cell.');
+    speak(result.reason === 'blocked' ? say('blockedCell') : say('noClueStarts'));
     return false;
   }
   render();
@@ -311,24 +316,23 @@ function selectAt(row, col, preferredDir = null) {
 
 function announceClue(slot = activeSlot(state)) {
   if (!slot) {
-    speak('Select a letter cell to hear a clue.');
+    speak(say('selectLetterCell'));
     return;
   }
-  const direction = slot.dir === A ? 'across' : 'down';
-  speak(`Number ${slot.number}, ${direction}, ${slot.len} letters. ${slot.clue}`);
+  speak(say('clueIntro', slot.number, dirWord(slot.dir), slot.len, clueText(slot, settings.speechLang)));
 }
 
 function placementFeedback(result) {
   if (!result.ok) {
-    speak(result.reason === 'no-selection' ? 'Select a cell first.' : 'That letter could not be entered.');
+    speak(result.reason === 'no-selection' ? say('selectCellFirst') : say('letterNotEntered'));
     return;
   }
   if (result.correct) {
     sound.correct();
-    speak(`${result.letter}, correct.`);
+    speak(say('letterCorrect', result.letter));
   } else {
     sound.wrong();
-    speak(`${result.letter}, not correct. Try another letter.`);
+    speak(say('letterWrong', result.letter));
   }
   recordPuzzleCompletion(result);
   render();
@@ -341,13 +345,13 @@ function recordPuzzleCompletion(result) {
     const duration = elapsedMs(state);
     recordCompletion(duration);
     sound.complete();
-    speak(`The crossword is complete. Well done. Time ${formatDuration(duration)}.`, true);
+    speak(say('complete', formatDuration(duration)), true);
   }
 }
 
 function placeSpokenLetter(letter) {
   if (state.selected == null) {
-    speak('Select a cell first, then say the full answer or one letter.');
+    speak(say('selectThenAnswerOrLetter'));
     return;
   }
   const selected = state.selected;
@@ -360,21 +364,21 @@ function placeSpokenWord(word) {
   const result = placeWord(state, word);
   if (!result.ok) {
     if (result.reason === 'no-selection') {
-      speak('Select a cell in the clue first, then say the complete answer.');
+      speak(say('selectClueThenAnswer'));
     } else if (result.reason === 'wrong-length') {
-      speak(`That clue needs ${result.expected} letters. I heard ${result.actual}. Nothing was entered.`);
+      speak(say('wrongLength', result.expected, result.actual));
     } else {
-      speak('I could not enter that answer. Select a cell in the clue and try again.');
+      speak(say('answerFailed'));
     }
     return;
   }
 
   if (result.wrong === 0) {
     sound.correct();
-    speak(`${result.word} entered. All ${result.total} letters are correct.`);
+    speak(say('wordAllCorrect', result.word, result.total));
   } else {
     sound.wrong();
-    speak(`${result.word} entered. ${result.correct} of ${result.total} letters are correct. Try again if needed.`);
+    speak(say('wordSomeCorrect', result.word, result.correct, result.total));
   }
   recordPuzzleCompletion(result);
   render();
@@ -387,15 +391,15 @@ function statusSummary() {
   for (const cell of state.puzzle.cells) {
     if (!cell.blocked && state.letters[cell.index] && state.letters[cell.index] !== cell.answer) wrong++;
   }
-  return `${p.correct} of ${p.total} letters correct, ${wrong} wrong, ${p.total - p.correct - wrong} empty.`;
+  return say('status', p.correct, p.total, wrong, p.total - p.correct - wrong);
 }
 
 function checkCurrentBoard() {
   const result = checkBoard(state);
   render();
   sound.check();
-  if (result.solved) speak(`Every letter is correct. The crossword is complete! ${formatDuration(elapsedMs(state))}.`, true);
-  else speak(`${result.correct} correct, ${result.wrong} wrong, and ${result.empty} empty. ${result.openSlots.length} clues still need work.`);
+  if (result.solved) speak(say('solved', formatDuration(elapsedMs(state))), true);
+  else speak(say('checkResult', result.correct, result.wrong, result.empty, result.openSlots.length));
   saveGameState();
 }
 
@@ -405,7 +409,7 @@ grid.addEventListener('click', (event) => {
   const index = Number(node.dataset.index);
   const cell = state.puzzle.cells[index];
   if (!cell || cell.blocked) {
-    speak('That is a blocked cell.');
+    speak(say('blockedCell'));
     return;
   }
   selectAt(cell.row, cell.col);
@@ -543,7 +547,7 @@ async function prepareSpeechModel() {
   }
   if (speechState.mode === 'ready-local') {
     setMicStatus('The speech model is ready. Hold MIC while speaking, then release.');
-    speak('The speech model is ready. You can use the microphone now.');
+    speak(say('modelReady'));
   }
   return speechState;
 }
@@ -673,7 +677,7 @@ function startListening({ testOnly = false } = {}) {
   const status = $('#mic-result');
   if (!Listener.supported) {
     status.textContent = 'Speech recognition is not available in this browser.';
-    speak('Voice input is not supported in this browser.');
+    speak(say('voiceUnsupported'));
     return false;
   }
   if (!speechReady()) {
@@ -681,7 +685,7 @@ function startListening({ testOnly = false } = {}) {
       ? 'The speech model is still downloading. Wait for it to finish, then hold MIC again.'
       : 'Voice input is not ready yet. Download the on-device speech model first, then try again.';
     status.textContent = message;
-    speak(message);
+    speak(speechState.mode === 'downloading' ? say('modelDownloading') : say('modelNotReady'));
     if (['needs-download', 'failed', 'unknown', 'checking'].includes(speechState.mode)) {
       prepareSpeechModel();
     }
@@ -695,11 +699,11 @@ function startListening({ testOnly = false } = {}) {
     onPartial: (text) => {
       status.textContent = text ? `Hearing: ${text}` : 'Listening…';
     },
-    onError: ({ message }) => {
+    onError: ({ error, message }) => {
       recognitionError = true;
       if (message) {
         status.textContent = message;
-        speak(message);
+        speak(micErrorText(settings.speechLang, error) || message);
       }
       stopMicMeter();
       $('#btn-clue')?.classList.remove('is-listening');
@@ -710,17 +714,23 @@ function startListening({ testOnly = false } = {}) {
       if (!text && recognitionError) return;
       status.textContent = text ? `Heard: ${text}` : 'No speech recognized.';
       if (!text) {
-        speak(`I did not hear anything. Check that Windows is using the correct microphone, that this site is allowed to use it, and that the recognition language matches your accent. Then hold MIC and say the complete answer clearly.`);
+        speak(say('heardNothing'));
         return;
       }
       if (testOnly) {
-        speak(`The microphone works. I heard: ${text}.`);
+        speak(say('micWorks', text));
         return;
       }
       const selectedContext = { selected: state.selected != null };
       const commands = [text, ...alternatives]
         .map((candidate) => parseUtterance(candidate, selectedContext));
       const primary = commands[0];
+      /* A language switch wins over any letter or word reading of the same audio. */
+      const languageCommand = commands.find((command) => command.intent === 'language');
+      if (languageCommand) {
+        executeVoice(languageCommand);
+        return;
+      }
 
       if (state.selected != null) {
         const wordCommand = commands.find((command) =>
@@ -734,7 +744,7 @@ function startListening({ testOnly = false } = {}) {
           return;
         }
         if (primary.intent === 'enterLetter' && primary.coord) {
-          speak('Select a cell first, then speak only its letter.');
+          speak(say('speakLetterOnly'));
           return;
         }
         if (!['unknown', 'enterLetter', 'enterWord'].includes(primary.intent)) {
@@ -748,7 +758,7 @@ function startListening({ testOnly = false } = {}) {
           return;
         }
         if (commands.some((command) => command.intent === 'enterWord')) {
-          speak('Select a cell in the clue first, then say the complete answer.');
+          speak(say('selectClueThenAnswer'));
           return;
         }
       } else {
@@ -760,15 +770,15 @@ function startListening({ testOnly = false } = {}) {
         }
         if (commands.some((candidate) =>
           candidate.intent === 'enterLetter' || candidate.intent === 'enterWord')) {
-          speak('Select a cell in the clue first, then say the complete answer.');
+          speak(say('selectClueThenAnswer'));
           return;
         }
       }
 
       if (state.selected == null) {
-        speak('I did not understand. Say a cell coordinate to hear its clue.');
+        speak(say('notUnderstoodCell'));
       } else {
-        speak('I did not understand. Say the complete answer for the selected clue.');
+        speak(say('notUnderstoodAnswer'));
       }
     },
   });
@@ -783,15 +793,15 @@ function runNewPuzzleCommand() {
   const now = Date.now();
   if (now > pendingNewPuzzleUntil) {
     pendingNewPuzzleUntil = now + 8000;
-    speak('Say new puzzle again within eight seconds to confirm.');
+    speak(say('newPuzzleConfirm'));
     return;
   }
   pendingNewPuzzleUntil = 0;
   try {
     createPuzzle();
-    speak('A new crossword is ready.');
+    speak(say('newPuzzleReady'));
   } catch (error) {
-    showError('A new puzzle could not be generated.', error);
+    showError(say('newPuzzleFailed'), error);
   }
 }
 
@@ -799,9 +809,9 @@ function readRow(row) {
   const letters = [];
   for (let col = 0; col < HARDWARE.grid.cols; col++) {
     const cell = state.puzzle.cells[indexOf(row, col)];
-    letters.push(cell.blocked ? 'blocked' : state.letters[cell.index] || 'blank');
+    letters.push(cell.blocked ? say('blocked') : state.letters[cell.index] || say('blank'));
   }
-  speak(`Row ${String.fromCharCode(65 + row)}. ${letters.join(', ')}.`);
+  speak(say('readRow', String.fromCharCode(65 + row), letters.join(', ')));
 }
 
 function readBoard() {
@@ -810,10 +820,31 @@ function readBoard() {
     .map((cell) => {
       const row = cell.row;
       const letters = state.puzzle.cells.slice(row * HARDWARE.grid.cols, (row + 1) * HARDWARE.grid.cols)
-        .map((item) => item.blocked ? 'blocked' : state.letters[item.index] || 'blank');
-      return `Row ${String.fromCharCode(65 + row)}: ${letters.join(', ')}.`;
+        .map((item) => item.blocked ? say('blocked') : state.letters[item.index] || say('blank'));
+      return say('readBoardRow', String.fromCharCode(65 + row), letters.join(', '));
     })
     .join(' '));
+}
+
+/* Same facts as describeCell() in game.js, in the spoken language. */
+function whereSummary() {
+  const index = state.selected;
+  if (index == null) return say('whereNone');
+  const cell = state.puzzle.cells[index];
+  if (!cell || cell.blocked) return say('whereBlocked');
+  const base = say('whereCell', String.fromCharCode(65 + cell.row), cell.col + 1);
+  const slot = state.dir ? slotAt(state, index, state.dir) : null;
+  if (!slot) return base;
+  const pos = slot.cells.indexOf(index);
+  return `${base} ${say('whereSlot', slot.number, dirWord(slot.dir), pos + 1, slot.len)}`;
+}
+
+function setSpeechLanguage(lang) {
+  settings.speechLang = normalizeLang(lang);
+  persistSettings();
+  const select = $('#set-speech-language');
+  if (select) select.value = settings.speechLang;
+  speak(say('languageChanged'), true);
 }
 
 function executeVoice(command) {
@@ -824,7 +855,7 @@ function executeVoice(command) {
       break;
     case 'enterLetter':
       if (command.coord) {
-        speak('Select a cell first, then say the full answer or one letter.');
+        speak(say('selectThenAnswerOrLetter'));
       } else placeSpokenLetter(command.letter);
       break;
     case 'enterWord':
@@ -832,7 +863,7 @@ function executeVoice(command) {
       break;
     case 'slot': {
       const slot = state.puzzle.slots.find((item) => item.number === command.number && item.dir === command.dir);
-      if (!slot) speak(`There is no clue ${command.number} ${command.dir === A ? 'across' : 'down'}.`);
+      if (!slot) speak(say('noSuchClue', command.number, dirWord(command.dir)));
       else {
         selectSlot(state, slot.id);
         render();
@@ -841,7 +872,7 @@ function executeVoice(command) {
       break;
     }
     case 'direction':
-      if (state.selected == null) speak('Select a cell first.');
+      if (state.selected == null) speak(say('selectCellFirst'));
       else {
         const cell = state.puzzle.cells[state.selected];
         selectAt(cell.row, cell.col, command.dir);
@@ -854,7 +885,7 @@ function executeVoice(command) {
       deselect(state);
       render();
       sound.close();
-      speak('Selection cleared.');
+      speak(say('selectionCleared'));
       break;
     case 'repeat':
       narrator.repeat();
@@ -863,13 +894,13 @@ function executeVoice(command) {
       runNewPuzzleCommand();
       break;
     case 'help':
-      speak(VOICE_HINTS.join(' '));
+      speak(say('help'));
       break;
     case 'status':
       speak(statusSummary());
       break;
     case 'where':
-      speak(describeCell(state));
+      speak(whereSummary());
       break;
     case 'nextSlot':
     case 'prevSlot': {
@@ -886,8 +917,11 @@ function executeVoice(command) {
     case 'readRow':
       readRow(command.row);
       break;
+    case 'language':
+      setSpeechLanguage(command.lang);
+      break;
     default:
-      speak('I did not understand. Say a cell such as D three, or say help.');
+      speak(say('notUnderstoodHelp'));
   }
 }
 
@@ -923,7 +957,7 @@ document.addEventListener('keydown', (event) => {
     return;
   }
   if (event.key === 'Enter') {
-    if (state.selected == null) speak('Select a cell to hear its clue.');
+    if (state.selected == null) speak(say('selectLetterCell'));
     else announceClue();
     return;
   }
@@ -1074,7 +1108,7 @@ $('#calib-save').addEventListener('click', () => {
   settings.pxPerMm = baseScale;
   settings.scaleDpr = baseDpr;
   settings.scaleViewport = baseViewportScale;
-  if (persistSettings()) speak('Screen scale saved. Verify the one hundred millimetre ruler against a physical ruler.');
+  if (persistSettings()) speak(say('scaleSaved'));
 });
 for (const axis of ['x', 'y']) {
   $(`#calib-off${axis}`).addEventListener('change', (event) => {
@@ -1092,7 +1126,7 @@ $('#calib-test').addEventListener('click', () => {
   plate.classList.add('align-test');
   if (alignTimer) clearTimeout(alignTimer);
   alignTimer = setTimeout(() => plate.classList.remove('align-test'), 4500);
-  speak('Alignment test. All apertures should glow green.');
+  speak(say('alignTest'));
 });
 
 $('#set-rate').addEventListener('input', (event) => {
@@ -1104,6 +1138,16 @@ $('#set-voice').addEventListener('change', (event) => {
   settings.ttsVoice = event.target.value;
   persistSettings();
 });
+const speechLanguageSelect = $('#set-speech-language');
+if (speechLanguageSelect) {
+  speechLanguageSelect.replaceChildren(...Object.entries(LANGUAGES)
+    .map(([code, info]) => new Option(code === 'en' ? info.name : `${info.name} (${info.native})`, code)));
+  speechLanguageSelect.value = settings.speechLang;
+  speechLanguageSelect.addEventListener('change', (event) => {
+    sound.unlock();
+    setSpeechLanguage(event.target.value);
+  });
+}
 for (const [id, key] of [
   ['set-sound', 'sound'],
   ['set-haptics', 'haptics'],
@@ -1115,7 +1159,7 @@ for (const [id, key] of [
 }
 $('#test-speak').addEventListener('click', () => {
   sound.unlock();
-  speak('Voice output is ready. Select a cell to hear its clue.');
+  speak(say('testVoice'));
 });
 $('#mic-test').addEventListener('click', async () => {
   /* Two steps, because this machine's microphone array feeds only one
@@ -1172,23 +1216,23 @@ $('#set-asr-language').addEventListener('change', (event) => {
 $('#pz-new').addEventListener('click', () => {
   try {
     createPuzzle();
-    speak('A new crossword is ready.');
+    speak(say('newPuzzleReady'));
   } catch (error) {
-    showError('A new puzzle could not be generated.', error);
+    showError(say('newPuzzleFailed'), error);
   }
 });
 $('#pz-seed-go').addEventListener('click', () => {
   const raw = $('#pz-seed').value.trim();
   const seed = raw ? Number(raw) >>> 0 : randomSeed();
   if (raw && !/^\d+$/.test(raw)) {
-    speak('Enter a non-negative integer seed, or leave it blank for a random puzzle.');
+    speak(say('seedInvalid'));
     return;
   }
   try {
     createPuzzle(seed);
-    speak(`Puzzle generated from seed ${seed}.`);
+    speak(say('seedGenerated', seed));
   } catch (error) {
-    showError('The requested puzzle could not be generated.', error);
+    showError(say('seedFailed'), error);
   }
 });
 $('#pz-selftest').addEventListener('click', async () => {
@@ -1220,7 +1264,7 @@ async function toggleFullscreen() {
     if (document.fullscreenElement) await document.exitFullscreen();
     else await document.documentElement.requestFullscreen();
   } catch (error) {
-    showError('Fullscreen is unavailable. The board remains at its saved physical scale.', error);
+    showError(say('fullscreenFailed'), error);
   }
 }
 $('#op-fullscreen').addEventListener('click', toggleFullscreen);

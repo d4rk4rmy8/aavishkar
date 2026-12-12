@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tactile-crossword-v9';
+const CACHE_NAME = 'tactile-crossword-v10';
 const APP_FILES = [
   './',
   './index.html',
@@ -6,12 +6,15 @@ const APP_FILES = [
   './assets/icon.svg',
   './css/app.css',
   './js/app.js',
+  './js/data/clues-hi.js',
+  './js/data/clues-mr.js',
   './js/data/lexicon.js',
   './js/data/patterns.js',
   './js/lib/audio.js',
   './js/lib/game.js',
   './js/lib/generator.js',
   './js/lib/geometry.js',
+  './js/lib/i18n.js',
   './js/lib/rng.js',
   './js/lib/speech.js',
   './js/lib/storage.js',
